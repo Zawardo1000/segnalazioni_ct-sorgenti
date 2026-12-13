@@ -1,7 +1,3 @@
-# Note e documentazione (CLAUDE.md, docs/): restano sul PC, mai nel repository, che è pubblico.
-# Contengono indirizzi e accessi del server (scelta dell'utente, 09/11/2026).
-*.md
-
 # Python
 __pycache__/
 .venv/

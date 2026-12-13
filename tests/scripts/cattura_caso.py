@@ -17,7 +17,7 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-UA = "segnalazioni-ct/0.1 (+https://github.com/Zawardo1000/segnalazioni_ct)"
+UA = "segnalazioni-ct/0.1 (+https://github.com/Zawardo1000/segnalazioni_ct-sorgenti)"
 OVERPASS = ["https://overpass.openstreetmap.fr/api/interpreter", "https://overpass-api.de/api/interpreter"]
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
 CARTELLA = Path(__file__).resolve().parent.parent / "fixtures" / "casi"

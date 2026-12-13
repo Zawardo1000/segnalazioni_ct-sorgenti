@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     ]
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     # identifica l'app verso Geofabrik, Overpass e Nominatim (lo chiedono le loro regole d'uso)
-    user_agent: str = "segnalazioni-ct/0.1 (+https://github.com/Zawardo1000/segnalazioni_ct)"
+    user_agent: str = "segnalazioni-ct/0.1 (+https://github.com/Zawardo1000/segnalazioni_ct-sorgenti)"
 
     # conserva, per ogni prova, i dati letti dallo stradario: da lì si ricavano i casi di test
     salva_fonti: bool = True
