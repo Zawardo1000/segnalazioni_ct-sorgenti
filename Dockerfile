@@ -5,13 +5,17 @@
 # capability, limiti di CPU e RAM) li impone il compose del server, qualunque cosa dica questo file.
 #   PYTHON        immagine Python con la sua impronta: la cambia l'aggiornamento automatico del sabato (ci-comune,
 #                 guida §13), il primo sabato del mese anche alla versione di Python piu' recente. Non a mano.
+#   PACCHETTI_DEBIAN  impronta dei pacchetti Debian dell'ultima immagine provata dalla CI: la cambia
+#                 l'aggiornamento del sabato quando Debian pubblica correzioni, cosi' il server ricostruisce
+#                 l'immagine (con la cache terrebbe i pacchetti vecchi). Non a mano.
 #   APT_PACKAGES  pacchetti Debian aggiuntivi: osm2pgsql e osmium-tool per importare lo stradario OSM in PostGIS
 #                 (segnalazioni/importa_osm.py)
 #   PREPARE       comando eseguito dopo l'installazione (es. scaricare modelli che altrimenti l'app scaricherebbe
 #                 al primo avvio: il container gira in sola lettura)
 # apt-get upgrade: le correzioni di Debian uscite dopo l'immagine Python.
-# Dipendenze: prima requirements.lock (tutte le librerie con le versioni esatte, rifatto ogni sabato da
-# requirements.txt dall'aggiornamento automatico), poi requirements.txt: una libreria aggiunta li' entra subito
+# Dipendenze: prima requirements.lock (tutte le librerie con le versioni esatte e le impronte: con
+# --require-hashes pip installa esattamente i file provati dalla CI; lo rifa' ogni sabato l'aggiornamento
+# automatico da requirements.txt), poi requirements.txt: una libreria aggiunta li' entra subito
 # (ultima versione) e un minimo alzato a mano (correzione urgente, guida §9) sostituisce la versione del lock; il
 # sabato dopo finiscono nel lock. pip check ferma la build se le versioni sono incompatibili.
 # Prima di aggiungere una libreria con parti compilate controlla su PyPI che esista per la Python dell'immagine e
@@ -22,6 +26,7 @@ FROM ${PYTHON}
 
 ARG APT_PACKAGES="osm2pgsql osmium-tool"
 ARG PREPARE=""
+ARG PACCHETTI_DEBIAN=132868e8df1c723b
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -40,7 +45,7 @@ RUN apt-get update \
 
 COPY requirements.txt requirements.lock /tmp/req/
 RUN python -m venv /opt/venv \
- && pip install -r /tmp/req/requirements.lock \
+ && pip install --require-hashes -r /tmp/req/requirements.lock \
  && pip install -r /tmp/req/requirements.txt \
  && pip check \
  && rm -rf /tmp/req \

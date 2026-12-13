@@ -15,6 +15,9 @@ x-app: &app
   build:
     context: .
   image: local/segnalazioni-dev
+  # ricostruita da sola (con la cache) quando cambiano Dockerfile o lock: sul PC le stesse librerie del
+  # server, anche dopo il git pull del commit del sabato
+  pull_policy: build
   init: true
   read_only: true
   user: "10001:10001"
@@ -109,7 +112,7 @@ services:
       - /tmp:size=128m,mode=1777
 
   # Solo con "docker compose run --rm test": niente .env, i test non usano segreti ne' Internet
-  # (la rete serve solo a scaricare pytest e ruff, in /tmp, ogni volta)
+  # (la rete serve solo a scaricare gli strumenti dei test di requirements-dev.lock, in /tmp, ogni volta)
   test:
     <<: *app
     profiles: [test]
@@ -120,7 +123,8 @@ services:
       - sh
       - -c
       - >-
-        pip install --quiet --target /tmp/dev -r requirements-dev.txt
+        pip install --quiet --no-deps --require-hashes --only-binary :all: --target /tmp/dev
+        -r requirements-dev.lock
         && /tmp/dev/bin/ruff check --no-cache .
         && PYTHONPATH=/tmp/dev python -m pytest -q -p no:cacheprovider tests
     volumes:
