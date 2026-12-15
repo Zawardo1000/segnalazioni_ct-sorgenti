@@ -42,6 +42,11 @@ x-app: &app
   cpus: "0.5"
   pids_limit: 128
 
+# Immagini usate solo nei test e sul PC, fissate con l'impronta (dal 15/12/2026): le aggiorna l'aggiornamento del
+# sabato (ci-comune), 7 giorni dopo che la CI vede la versione nuova, sempre nella versione principale scritta qui
+# («principale fissa»: quella del server, dove si cambia a mano). Non cambiarne la forma.
+x-postgres-image: &postgres-image postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e  # principale fissa: come il Postgres del server
+
 services:
   segnalazioni:
     <<: *app
@@ -74,6 +79,8 @@ services:
   postgres:
     build:
       context: docker/postgres
+      args:
+        POSTGRES: *postgres-image
     image: local/segnalazioni-postgres-dev
     container_name: segnalazioni-postgres-dev
     environment:

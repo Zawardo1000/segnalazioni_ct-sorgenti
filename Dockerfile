@@ -18,6 +18,8 @@
 # automatico da requirements.txt), poi requirements.txt: una libreria aggiunta li' entra subito
 # (ultima versione) e un minimo alzato a mano (correzione urgente, guida §9) sostituisce la versione del lock; il
 # sabato dopo finiscono nel lock. pip check ferma la build se le versioni sono incompatibili.
+# requirements.txt solo con pacchetti binari (--only-binary, dal 15/12/2026): una libreria che il lock non ha
+# non arriva mai da un pacchetto sorgente, che eseguirebbe codice durante la build.
 # Prima di aggiungere una libreria con parti compilate controlla su PyPI che esista per la Python dell'immagine e
 # manylinux aarch64: nell'immagine non c'e' il compilatore (e l'aggiornamento cerca solo pacchetti binari).
 # Gira come utente non privilegiato "app" (uid/gid 10001), lo stesso che impone il server.
@@ -46,7 +48,7 @@ RUN apt-get update \
 COPY requirements.txt requirements.lock /tmp/req/
 RUN python -m venv /opt/venv \
  && pip install --require-hashes -r /tmp/req/requirements.lock \
- && pip install -r /tmp/req/requirements.txt \
+ && pip install --only-binary :all: -r /tmp/req/requirements.txt \
  && pip check \
  && rm -rf /tmp/req \
  && if [ -n "$PREPARE" ]; then sh -c "$PREPARE"; fi
