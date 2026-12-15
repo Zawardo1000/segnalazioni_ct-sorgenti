@@ -596,14 +596,14 @@ async function mostraMie() {
   try {
     const r = await fetch("/api/v1/mie", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dispositivo: chiaveDispositivo() }), cache: "no-store",
+      body: JSON.stringify({ dispositivi: tutteLeChiavi() }), cache: "no-store",
     });
     lista = (await leggiRisposta(r)).segnalazioni;
   } catch (e) {
     sostituisci(box, el("h2", {}, "Le mie segnalazioni"), el("p", { class: "msg errore" }, `Non riuscito: ${e.message}`));
     return;
   }
-  const recupero = `${location.origin}/#dispositivo=${chiaveDispositivo()}`;
+  const recupero = `${location.origin}/#dispositivo=${tutteLeChiavi().join(".")}`;
   const bottoneRecupero = el("button", { type: "button" }, "Copia il link di recupero");
   bottoneRecupero.addEventListener("click", () => copia(recupero, bottoneRecupero));
   sostituisci(box, 
@@ -617,22 +617,24 @@ async function mostraMie() {
           + `${s.ente ? ` · ${s.ente}` : ""}`));
     })) : el("p", {}, "Nessuna segnalazione da questo telefono."),
     el("p", { class: "piccolo" }, "Le riconosciamo da un codice che resta su questo telefono. Per ritrovarle su un "
-      + "altro telefono (o se cancelli i dati del browser) apri il link di recupero: non darlo ad altri."),
+      + "altro telefono (o se cancelli i dati del browser) apri il link di recupero: le aggiunge a quelle di quel "
+      + "telefono. Non darlo ad altri: chi lo apre le vede."),
     bottoneRecupero,
   );
 }
 
 // Link da condividere con la chiave nel frammento (…/#chiave=…): il frammento non arriva al server né nei log;
 // la chiave si salva sul telefono e sparisce dall'indirizzo.
-// anche il link di recupero delle segnalazioni (…/#dispositivo=…) porta la chiave del dispositivo su questo telefono.
+// Il link di recupero delle segnalazioni (…/#dispositivo=k1.k2…) AGGIUNGE le chiavi di un altro telefono a quelle
+// mostrate in "Le mie segnalazioni": non sostituisce mai quella di questo telefono (comune.js, aggiungiChiavi).
 (function chiaviDalLink() {
   let trovata = false;
   const m = /(?:^#|&)chiave=([^&]+)/.exec(location.hash);
   if (m) {
     try { stato.chiave = decodeURIComponent(m[1]); scrivi("chiave", stato.chiave); trovata = true; } catch { /* no */ }
   }
-  const d = /(?:^#|&)dispositivo=([A-Za-z0-9_-]{32,64})(?:&|$)/.exec(location.hash);
-  if (d) { scrivi("dispositivo", d[1]); trovata = true; }
+  const d = /(?:^#|&)dispositivo=([A-Za-z0-9_-]{32,64}(?:\.[A-Za-z0-9_-]{32,64}){0,10})(?:&|$)/.exec(location.hash);
+  if (d) { aggiungiChiavi(d[1].split(".")); trovata = true; }
   if (trovata) history.replaceState(null, "", location.pathname + location.search);
   if (d) setTimeout(mostraMie, 0);
 })();

@@ -176,3 +176,19 @@ def test_limite_al_minuto(database_url, tmp_path):
         corpo = {"lat": p["lat"], "lon": p["lon"]}
         stati = [app.post("/api/v1/abbina", json=corpo, headers={"X-Chiave": CHIAVE}).status_code for _ in range(3)]
     assert stati == [200, 200, 429]
+
+
+def test_limite_per_chiave(monkeypatch):
+    from segnalazioni import sicurezza
+
+    ora = [1000.0]
+    monkeypatch.setattr(sicurezza.time, "monotonic", lambda: ora[0])
+    monkeypatch.setattr(sicurezza.LimitePerChiave, "MAX_CHIAVI", 3)
+    lim = sicurezza.LimitePerChiave(2)
+    assert lim.consenti("a") and lim.consenti("a") and not lim.consenti("a")
+    assert lim.consenti("b") and lim.consenti("c")
+    assert not lim.consenti("d")  # tre chiavi attive nell'ultimo minuto: una nuova aspetta
+    ora[0] += 61
+    assert lim.consenti("d")  # le chiavi ferme da più di un minuto si tolgono
+    assert lim.consenti("a")
+    assert len(lim._tempi) == 2

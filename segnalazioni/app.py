@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from segnalazioni import api, gestione, segnala
 from segnalazioni.config import BASE_DIR, Settings, check_required, get_settings
 from segnalazioni.db import Database
-from segnalazioni.sicurezza import LimiteAlMinuto, LimiteCorpoMiddleware, SecurityHeadersMiddleware
+from segnalazioni.sicurezza import LimiteAlMinuto, LimitePerChiave, LimiteCorpoMiddleware, SecurityHeadersMiddleware
 
 STATIC = BASE_DIR / "segnalazioni" / "static"
 
@@ -33,7 +33,9 @@ def create_app(settings: Settings | None = None, oidc_transport=None) -> FastAPI
     app.state.limite_abbinamenti = LimiteAlMinuto(settings.abbinamenti_al_minuto)
     app.state.limite_segnalazioni = LimiteAlMinuto(settings.segnalazioni_al_minuto)
     app.state.limite_email = LimiteAlMinuto(settings.email_al_minuto)
-    app.state.limite_login = LimiteAlMinuto(60)
+    # login: 10 al minuto per IP e 300 in tutto (dal 15/12/2026; prima solo 60 in tutto, che un IP da solo esauriva)
+    app.state.limite_login = LimiteAlMinuto(300)
+    app.state.limite_login_ip = LimitePerChiave(10)
     app.state.oidc = gestione.Oidc(settings, oidc_transport)
 
     @app.exception_handler(RequestValidationError)

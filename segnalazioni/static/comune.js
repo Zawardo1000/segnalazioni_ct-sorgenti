@@ -62,6 +62,32 @@ function chiaveDispositivo() {
   return k;
 }
 
+// Chiavi di altri telefoni aggiunte con il link di recupero (…/#dispositivo=…): "Le mie segnalazioni" mostra anche
+// le loro, ma questo telefono tiene la sua chiave e manda le segnalazioni nuove solo con quella. Dal 15/12/2026
+// (audit): prima il link SOSTITUIVA la chiave, e chi mandava un link fatto apposta leggeva poi le segnalazioni nuove
+// di chi lo apriva; ora un link estraneo mostra al più le segnalazioni di chi l'ha mandato.
+const CHIAVE_RE = /^[A-Za-z0-9_-]{32,64}$/;
+const MAX_CHIAVI_AGGIUNTE = 10;
+
+function chiaviAggiunte() {
+  try {
+    const v = JSON.parse(leggi("dispositivi_aggiunti") || "[]");
+    return Array.isArray(v) ? v.filter((k) => typeof k === "string" && CHIAVE_RE.test(k)) : [];
+  } catch { return []; }
+}
+
+function aggiungiChiavi(nuove) {
+  const mia = chiaveDispositivo();
+  const lista = chiaviAggiunte();
+  for (const k of [...nuove].reverse()) {  // la prima del link (la chiave dell'altro telefono) resta la prima
+    if (CHIAVE_RE.test(k) && k !== mia && !lista.includes(k)) lista.unshift(k);
+  }
+  scrivi("dispositivi_aggiunti", JSON.stringify(lista.slice(0, MAX_CHIAVI_AGGIUNTE)));
+}
+
+// La chiave di questo telefono per prima, poi quelle aggiunte
+function tutteLeChiavi() { return [chiaveDispositivo(), ...chiaviAggiunte()]; }
+
 // Segnalazioni fatte da qui, con il loro codice privato: [{codice, token, creata}]
 function mieLocali() {
   try { const v = JSON.parse(leggi("mie") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }

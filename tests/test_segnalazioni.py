@@ -96,6 +96,12 @@ def test_invio_e_lettura_con_il_link_privato(app_seg, tmp_path):
     mie = app_seg.post("/api/v1/mie", json={"dispositivo": DISPOSITIVO}).json()["segnalazioni"]
     assert [m["codice"] for m in mie] == [d["codice"]]
     assert app_seg.post("/api/v1/mie", json={"dispositivo": "e" * 43}).json()["segnalazioni"] == []
+    # più chiavi (questo telefono e quelle aggiunte con il link di recupero): le segnalazioni di tutte
+    mie = app_seg.post("/api/v1/mie", json={"dispositivi": ["e" * 43, DISPOSITIVO]}).json()["segnalazioni"]
+    assert [m["codice"] for m in mie] == [d["codice"]]
+    assert app_seg.post("/api/v1/mie", json={}).status_code == 422
+    assert app_seg.post("/api/v1/mie", json={"dispositivi": ["e" * 43] * 12}).status_code == 422
+    assert app_seg.post("/api/v1/mie", json={"dispositivi": ["corta"]}).status_code == 422
 
 
 def test_invio_protetto_e_validato(app_seg):
@@ -172,3 +178,17 @@ def test_prepara_foto():
     with pytest.raises(foto.FotoNonValida):
         foto.prepara(b"\xff\xd8\xff\xe0 rotto", 1024 * 1024)
     assert foto.percorso(Path("."), "../../etc/passwd") is None
+
+
+def test_prepara_foto_grande():
+    # 6000 × 4000 (24 Mpx, il tetto): decodificata a metà (3000 × 2000), poi a 2048 sul lato lungo
+    assert foto.misura_ridotta(6000, 4000) == (2048, 1365)
+    assert foto.misura_ridotta(3000, 4000) == (1536, 2048)
+    with Image.open(io.BytesIO(jpeg(6000, 4000, exif_gps=False))) as im:
+        im.draft("RGB", foto.misura_ridotta(*im.size))
+        assert im.size == (3000, 2000)
+    pulita = foto.prepara(jpeg(6000, 4000, exif_gps=False), 1024 * 1024)
+    with Image.open(io.BytesIO(pulita)) as im:
+        assert im.size == (2048, 1365)
+    with pytest.raises(foto.FotoNonValida, match="troppo grande"):
+        foto.prepara(jpeg(6001, 4000, exif_gps=False), 1024 * 1024)

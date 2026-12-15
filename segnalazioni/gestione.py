@@ -8,6 +8,9 @@ Login (flusso "authorization code" con PKCE, client confidenziale):
    entra: essere un utente del realm non basta (il realm di prova può servire anche ad altre app);
 3. sessione nel database (cookie __Host-, HttpOnly, Secure, SameSite=Lax, 8 ore); le richieste che cambiano qualcosa
    vogliono anche l'header X-CSRF con il codice della sessione.
+Lo state vale solo nel browser che ha cominciato il login (cookie COOKIE_LOGIN, dal 15/12/2026): senza, chi apre un
+link /gestione/callback fatto da un altro (con il codice e lo state del login di quello) entrerebbe con l'utente
+dell'altro senza accorgersene.
 
 Chi è gestore vede e lavora solo le segnalazioni del suo ente; l'amministratore vede tutto, anche la coda da smistare,
 e assegna le segnalazioni. Ogni azione va nello storico (eventi), che vede anche chi ha segnalato.
@@ -36,12 +39,14 @@ from segnalazioni.config import BASE_DIR, Settings
 from segnalazioni.db import utcnow
 from segnalazioni.models import Ente, Evento, LoginInCorso, Segnalazione, Sessione
 from segnalazioni.segnala import testo_evento
+from segnalazioni.sicurezza import ip_client
 
 log = logging.getLogger(__name__)
 pagine = APIRouter(include_in_schema=False)
 api = APIRouter(prefix="/api/v1/gestione")
 
 COOKIE = "__Host-sct-sessione"
+COOKIE_LOGIN = "__Host-sct-login"  # lo state del login in corso in questo browser
 STATIC = BASE_DIR / "segnalazioni" / "static"
 DURATA_LOGIN_S = 600
 CACHE_OIDC_S = 3600
@@ -112,7 +117,7 @@ class Oidc:
             issuer=self.s.oidc_issuer.rstrip("/"), leeway=30,
             options={"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
         )
-        if not hmac.compare_digest(str(dati.get("nonce")), nonce):
+        if not hmac.compare_digest(str(dati.get("nonce")).encode(), nonce.encode()):
             raise jwt.InvalidTokenError("nonce diverso")
         if dati.get("azp") not in (None, self.s.oidc_client_id):
             raise jwt.InvalidTokenError("token emesso per un altro client")
@@ -163,7 +168,7 @@ def login(request: Request) -> Response:
     oidc: Oidc = request.app.state.oidc
     if not oidc.attivo:
         return _pagina_errore("Gestionale non configurato.", 503)
-    if not request.app.state.limite_login.consenti():
+    if not request.app.state.limite_login_ip.consenti(ip_client(request)) or not request.app.state.limite_login.consenti():
         return _pagina_errore("Troppi accessi in questo momento: riprova tra un minuto.", 429)
     try:
         autorizza = oidc.config()["authorization_endpoint"]
@@ -181,13 +186,26 @@ def login(request: Request) -> Response:
     query = urlencode({"response_type": "code", "client_id": settings.oidc_client_id,
                        "redirect_uri": _redirect_uri(settings), "scope": "openid", "state": state, "nonce": nonce,
                        "code_challenge": sfida, "code_challenge_method": "S256"})
-    return RedirectResponse(f"{autorizza}?{query}", status_code=302)
+    r = RedirectResponse(f"{autorizza}?{query}", status_code=302)
+    r.set_cookie(COOKIE_LOGIN, state, max_age=DURATA_LOGIN_S, path="/", secure=True, httponly=True, samesite="lax")
+    return r
+
+
+def _stesso_browser(request: Request, state: str) -> bool:
+    cookie = request.cookies.get(COOKIE_LOGIN) or ""
+    return hmac.compare_digest(cookie.encode(), state.encode())
 
 
 @pagine.get("/gestione/callback")
 def callback(request: Request, code: str | None = Query(default=None, max_length=4096),
              state: str | None = Query(default=None, max_length=128),
              error: str | None = Query(default=None, max_length=200)) -> Response:
+    r = _callback(request, code, state, error)
+    r.delete_cookie(COOKIE_LOGIN, path="/", secure=True, httponly=True, samesite="lax")
+    return r
+
+
+def _callback(request: Request, code: str | None, state: str | None, error: str | None) -> Response:
     app = request.app
     settings: Settings = app.state.settings
     oidc: Oidc = app.state.oidc
@@ -195,6 +213,9 @@ def callback(request: Request, code: str | None = Query(default=None, max_length
         return _pagina_errore("Gestionale non configurato.", 503)
     if error or not code or not state:
         return _pagina_errore("Accesso non riuscito.", 400)
+    if not _stesso_browser(request, state):
+        log.warning("callback con uno state che non è di questo browser: rifiutata")
+        return _pagina_errore("Accesso non valido: comincia l'accesso da questo browser.", 400)
     with app.state.db.session() as s:
         in_corso = s.get(LoginInCorso, state)
         if in_corso is not None:
@@ -251,7 +272,7 @@ def sessione(request: Request, sid: str | None = Cookie(default=None, alias=COOK
 
 def modifica(sess: Sessione = Depends(sessione), x_csrf: str | None = Header(default=None)) -> Sessione:
     """Per le richieste che cambiano qualcosa: anche il codice CSRF della sessione (la pagina lo legge da /io)."""
-    if not x_csrf or not hmac.compare_digest(x_csrf, sess.csrf):
+    if not x_csrf or not hmac.compare_digest(x_csrf.encode(), sess.csrf.encode()):
         raise HTTPException(status_code=403, detail="codice CSRF mancante o sbagliato")
     return sess
 

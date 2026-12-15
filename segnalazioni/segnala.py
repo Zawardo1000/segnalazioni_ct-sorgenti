@@ -7,7 +7,8 @@
 - /api/v1/s/{codice}: lettura, foto e invio del link per email, con il codice privato (header X-Token, dal link) o con
   la chiave del dispositivo che l'ha inviata (X-Dispositivo). Senza la chiave di accesso: il link deve funzionare
   anche su un altro telefono. Codice sbagliato e segnalazione inesistente danno la stessa risposta (404).
-- POST /api/v1/mie: le segnalazioni inviate da questo dispositivo (chiave del dispositivo).
+- POST /api/v1/mie: le segnalazioni inviate da questo dispositivo (chiave del dispositivo) e dalle chiavi di altri
+  telefoni aggiunte con il link di recupero (al massimo MAX_CHIAVI_MIE in tutto).
 
 Nel database ci sono solo le impronte SHA-256 del codice privato e della chiave del dispositivo; l'email di chi chiede
 il link non si salva (posta.py).
@@ -21,12 +22,12 @@ import logging
 import re
 import secrets
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Path, Request, UploadFile
 from fastapi.responses import FileResponse
 from geoalchemy2 import WKTElement
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -300,16 +301,31 @@ def manda_link(body: RichiestaEmail, request: Request, codice: str = Codice, x_t
     return {"ok": True, "email_disponibili": rimaste}
 
 
+MAX_CHIAVI_MIE = 11  # la chiave del telefono più al massimo 10 aggiunte con il link di recupero (comune.js)
+
+ChiaveDispositivo = Annotated[str, Field(pattern=CHIAVE_DISPOSITIVO_RE.pattern)]
+
+
 class RichiestaMie(BaseModel):
+    """dispositivi: la chiave del telefono e quelle aggiunte (dal 15/12/2026); dispositivo: una sola, come prima (pagine
+    ancora nella cache del telefono)."""
     model_config = ConfigDict(extra="forbid")
-    dispositivo: str = Field(pattern=CHIAVE_DISPOSITIVO_RE.pattern)
+    dispositivo: ChiaveDispositivo | None = None
+    dispositivi: list[ChiaveDispositivo] = Field(default_factory=list, max_length=MAX_CHIAVI_MIE)
+
+    @model_validator(mode="after")
+    def almeno_una(self) -> "RichiestaMie":
+        if not self.dispositivo and not self.dispositivi:
+            raise ValueError("manca la chiave del dispositivo")
+        return self
 
 
 @privato.post("/mie")
 def mie(body: RichiestaMie, request: Request) -> dict:
+    impronte = {impronta(k) for k in [*body.dispositivi, *([body.dispositivo] if body.dispositivo else [])]}
     with request.app.state.db.session() as s:
         righe = s.scalars(
-            select(Segnalazione).where(Segnalazione.dispositivo_hash == impronta(body.dispositivo))
+            select(Segnalazione).where(Segnalazione.dispositivo_hash.in_(impronte))
             .order_by(Segnalazione.id.desc()).limit(200)
         ).all()
         return {"segnalazioni": [

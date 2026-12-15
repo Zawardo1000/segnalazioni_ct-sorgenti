@@ -12,15 +12,22 @@ async function apri() {
   const codice = m[1];
   const token = m[2] || tokenDi(codice);
   if (m[2]) aggiungiMia(codice, m[2]);  // aperta dal link: la ritrovi in "Le mie segnalazioni" di questo telefono
-  const intestazioni = token ? { "X-Token": token } : { "X-Dispositivo": chiaveDispositivo() };
   messaggio("Carico…");
-  let s;
-  try {
-    s = await leggiRisposta(await fetch(`/api/v1/s/${codice}`, { headers: intestazioni, cache: "no-store" }));
-  } catch (e) {
-    messaggio(e.status === 404 ? "Segnalazione non trovata (il link è completo?)." : `Non riuscito: ${e.message}`, "errore");
-    return;
+  // senza il codice privato: la chiave di questo telefono, poi quelle aggiunte con il link di recupero
+  const prove = token ? [{ "X-Token": token }] : tutteLeChiavi().map((k) => ({ "X-Dispositivo": k }));
+  let s, intestazioni;
+  for (const h of prove) {
+    try {
+      s = await leggiRisposta(await fetch(`/api/v1/s/${codice}`, { headers: h, cache: "no-store" }));
+      intestazioni = h;
+      break;
+    } catch (e) {
+      if (e.status === 404) continue;
+      messaggio(`Non riuscito: ${e.message}`, "errore");
+      return;
+    }
   }
+  if (!s) { messaggio("Segnalazione non trovata (il link è completo?).", "errore"); return; }
   messaggio("");
   document.title = `Segnalazione ${s.codice}`;
   const foto = el("img", { class: "foto-segnalazione", alt: "Foto della segnalazione", hidden: true });

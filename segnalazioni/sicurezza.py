@@ -119,6 +119,43 @@ class LimiteAlMinuto:
             return True
 
 
+class LimitePerChiave:
+    """Al massimo n eventi negli ultimi 60 secondi per chiave (l'IP del client): uno solo non esaurisce il tetto di
+    tutto il servizio (LimiteAlMinuto). Le chiavi senza eventi nell'ultimo minuto si tolgono quando se ne sono
+    accumulate MAX_CHIAVI; se sono tutte attive, una chiave nuova aspetta (resta il tetto generale)."""
+
+    MAX_CHIAVI = 10_000
+
+    def __init__(self, n: int):
+        self.n = n
+        self._tempi: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def consenti(self, chiave: str) -> bool:
+        ora = time.monotonic()
+        with self._lock:
+            tempi = self._tempi.get(chiave)
+            if tempi is None:
+                if len(self._tempi) >= self.MAX_CHIAVI:
+                    for k in [k for k, t in self._tempi.items() if ora - t[-1] > 60]:
+                        del self._tempi[k]
+                    if len(self._tempi) >= self.MAX_CHIAVI:
+                        return False
+                tempi = self._tempi[chiave] = deque()
+            while tempi and ora - tempi[0] > 60:
+                tempi.popleft()
+            if len(tempi) >= self.n:
+                return False
+            tempi.append(ora)
+            return True
+
+
+def ip_client(request: Request) -> str:
+    """L'IP vero del client: nginx scrive sempre X-Real-IP (quello mandato dal client lo sovrascrive). Dall'interno
+    del server, senza nginx, l'header lo sceglie chi chiama: il limite per IP vale poco, resta il tetto generale."""
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+
+
 def richiedi_chiave(request: Request, x_chiave: str | None = Header(default=None)) -> None:
     attesa = request.app.state.settings.chiave_accesso.get_secret_value().encode()
     if not x_chiave or not hmac.compare_digest(x_chiave.encode(), attesa):

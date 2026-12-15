@@ -1,6 +1,7 @@
 """Gestionale: login OpenID Connect con un Keycloak finto (chiavi RSA generate qui), sessioni e azioni degli enti."""
 
 import base64
+import copy
 import hashlib
 import json
 import time
@@ -133,6 +134,9 @@ def test_gestore_lavora_le_segnalazioni_del_suo_ente(gest, kc):
     # senza il codice CSRF niente modifiche
     assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/prendi").status_code == 403
     assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/prendi", headers={"X-CSRF": "x"}).status_code == 403
+    # un carattere non ASCII nell'header: 403, non un errore 500
+    assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/prendi",
+                     headers={"X-CSRF": "è".encode("latin-1")}).status_code == 403
     assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/prendi", headers=csrf).json()["stato"] == "presa_in_carico"
     assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/prendi", headers=csrf).status_code == 409
     assert gest.post(f"/api/v1/gestione/segnalazioni/{sid}/tipo", json={"tipo": "rifiuto"},
@@ -204,7 +208,7 @@ def test_senza_attributo_valido_non_si_entra(gest, kc, attributo):
     kc.attributo = attributo
     r = entra(gest, kc)
     assert r.status_code == 403 and "non è abilitato" in r.text
-    assert "set-cookie" not in r.headers
+    assert "__Host-sct-sessione" not in r.headers.get("set-cookie", "")
 
 
 @pytest.mark.parametrize("alterazione", [
@@ -214,7 +218,7 @@ def test_senza_attributo_valido_non_si_entra(gest, kc, attributo):
 def test_token_non_valido(gest, kc, alterazione):
     kc.alterazioni = alterazione
     r = entra(gest, kc)
-    assert r.status_code == 401 and "set-cookie" not in r.headers
+    assert r.status_code == 401 and "__Host-sct-sessione" not in r.headers.get("set-cookie", "")
 
 
 def test_firma_di_un_altra_chiave_e_state_riusato(gest, kc):
@@ -227,6 +231,37 @@ def test_firma_di_un_altra_chiave_e_state_riusato(gest, kc):
                  follow_redirects=False)
     assert r.status_code == 400
     assert gest.get("/gestione/callback", params={"error": "access_denied"}, follow_redirects=False).status_code == 400
+
+
+def test_callback_solo_nel_browser_del_login(gest, kc):
+    r = gest.get("/gestione/login", follow_redirects=False)
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    kc.nonce, kc.sfida = q["nonce"][0], q["code_challenge"][0]
+    assert gest.cookies.get("__Host-sct-login") == q["state"][0]
+    cookie = next(c for c in gest.cookies.jar if c.name == "__Host-sct-login")
+    assert cookie.secure and cookie.path == "/"
+    # un altro browser (senza il cookie del login, o con quello di un login suo) non usa lo state
+    gest.cookies.delete("__Host-sct-login")
+    r = gest.get("/gestione/callback", params={"code": "codice-buono", "state": q["state"][0]}, follow_redirects=False)
+    assert r.status_code == 400 and "__Host-sct-sessione" not in r.headers.get("set-cookie", "")
+    altro = copy.copy(cookie)
+    altro.value = "altro-state"
+    gest.cookies.jar.set_cookie(altro)
+    r = gest.get("/gestione/callback", params={"code": "codice-buono", "state": q["state"][0]}, follow_redirects=False)
+    assert r.status_code == 400
+    # nel browser giusto lo state vale ancora (il controllo del cookie viene prima), poi il cookie si cancella
+    gest.cookies.jar.set_cookie(cookie)
+    r = gest.get("/gestione/callback", params={"code": "codice-buono", "state": q["state"][0]}, follow_redirects=False)
+    assert r.status_code == 303
+    assert gest.cookies.get("__Host-sct-login") is None and gest.cookies.get("__Host-sct-sessione")
+
+
+def test_limite_login_per_ip(gest):
+    for _ in range(10):
+        assert gest.get("/gestione/login", headers={"X-Real-IP": "203.0.113.5"}, follow_redirects=False).status_code == 302
+    assert gest.get("/gestione/login", headers={"X-Real-IP": "203.0.113.5"}, follow_redirects=False).status_code == 429
+    # un altro IP entra lo stesso
+    assert gest.get("/gestione/login", headers={"X-Real-IP": "203.0.113.6"}, follow_redirects=False).status_code == 302
 
 
 def test_sessione_scaduta_e_url_interno(database_url, tmp_path, kc):
