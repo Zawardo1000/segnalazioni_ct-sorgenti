@@ -82,6 +82,9 @@ services:
       args:
         POSTGRES: *postgres-image
     image: local/segnalazioni-postgres-dev
+    # sempre costruita dal Dockerfile qui sopra, mai cercata su un registro (audit del 15/12/2026): con un'immagine
+    # «local/...» pubblicata da altri, compose la scaricherebbe al posto di costruirla
+    pull_policy: build
     container_name: segnalazioni-postgres-dev
     environment:
       POSTGRES_USER: segnalazioni
