@@ -1,5 +1,5 @@
 # versioni esatte: un rilascio nuovo non deve far diventare rossa la CI da solo (e fermare i deploy)
 pytest==9.2.0
-ruff==0.17.6
+ruff==0.17.7
 # client HTTP del TestClient di Starlette (con httpx è deprecato)
-httpx2==2.18.0
+httpx2==2.18.1
