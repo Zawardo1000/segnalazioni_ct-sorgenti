@@ -45,7 +45,7 @@ x-app: &app
 # Immagini usate solo nei test e sul PC, fissate con l'impronta (dal 15/12/2026): le aggiorna l'aggiornamento del
 # sabato (ci-comune), 7 giorni dopo che la CI vede la versione nuova, sempre nella versione principale scritta qui
 # («principale fissa»: quella del server, dove si cambia a mano). Non cambiarne la forma.
-x-postgres-image: &postgres-image postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e  # principale fissa: come il Postgres del server
+x-postgres-image: &postgres-image postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8  # principale fissa: come il Postgres del server
 
 services:
   segnalazioni:

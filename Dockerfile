@@ -23,12 +23,12 @@
 # Prima di aggiungere una libreria con parti compilate controlla su PyPI che esista per la Python dell'immagine e
 # manylinux aarch64: nell'immagine non c'e' il compilatore (e l'aggiornamento cerca solo pacchetti binari).
 # Gira come utente non privilegiato "app" (uid/gid 10001), lo stesso che impone il server.
-ARG PYTHON=python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
+ARG PYTHON=python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 FROM ${PYTHON}
 
 ARG APT_PACKAGES="osm2pgsql osmium-tool"
 ARG PREPARE=""
-ARG PACCHETTI_DEBIAN=aa88477e0d60f589
+ARG PACCHETTI_DEBIAN=c8167f842c6945be
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
